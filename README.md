@@ -34,3 +34,16 @@ https://github.com/priyadarsinimane/AI-Portfolio-Builder
 Priyadarsini Mane
 
 B.Tech – Artificial Intelligence and Machine Learning
+## Screenshots
+
+### Home Page
+![Home Page](screenshots/home.png)
+
+### Builder Dashboard
+![Builder Dashboard](screenshots/dashboard.png)
+
+### Portfolio Preview
+![Portfolio Preview](screenshots/preview.png)
+
+### Downloaded Portfolio
+![Downloaded Portfolio](screenshots/portfolio.png)
