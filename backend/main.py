@@ -8,16 +8,20 @@ import json
 app = FastAPI(title="AI Portfolio Builder API")
 
 # CORS Configuration
+
+# CORS Configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "http://127.0.0.1:5173"
+        "http://127.0.0.1:5173",
+        "https://ai-portfolio-builder-bice.vercel.app"
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 # Database Configuration
 DATABASE_URL = "sqlite:///./portfolio.db"
