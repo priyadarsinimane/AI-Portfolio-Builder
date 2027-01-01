@@ -1,13 +1,16 @@
+
+import os
+import json
+import time
+
+import firebase_admin
+from firebase_admin import credentials, firestore
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import create_engine, Column, Integer, Text
-from sqlalchemy.orm import declarative_base, sessionmaker
-import json
 
 app = FastAPI(title="AI Portfolio Builder API")
-
-# CORS Configuration
 
 # CORS Configuration
 app.add_middleware(
@@ -22,28 +25,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Firebase Configuration
+firebase_config = os.getenv("FIREBASE_SERVICE_ACCOUNT")
 
-# Database Configuration
-DATABASE_URL = "sqlite:///./portfolio.db"
+if not firebase_config:
+    raise RuntimeError(
+        "FIREBASE_SERVICE_ACCOUNT environment variable is missing"
+    )
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
-)
+service_account_info = json.loads(firebase_config)
 
-SessionLocal = sessionmaker(bind=engine)
-Base = declarative_base()
+if not firebase_admin._apps:
+    cred = credentials.Certificate(service_account_info)
+    firebase_admin.initialize_app(cred)
 
-
-# Database Model
-class Portfolio(Base):
-    __tablename__ = "portfolios"
-
-    id = Column(Integer, primary_key=True)
-    data = Column(Text, nullable=False)
-
-
-Base.metadata.create_all(bind=engine)
+db = firestore.client()
 
 
 # Portfolio Request Model
@@ -67,61 +63,61 @@ class AboutRequest(BaseModel):
 @app.get("/")
 def home():
     return {
-        "message": "AI Portfolio Builder API is running"
+        "message": "AI Portfolio Builder API is running with Firebase"
     }
 
 
 # Save Portfolio
 @app.post("/portfolio")
 def save_portfolio(portfolio: PortfolioData):
-    db = SessionLocal()
-
     try:
-        record = Portfolio(
-            data=json.dumps(portfolio.model_dump())
-        )
+        portfolio_id = int(time.time() * 1000)
 
-        db.add(record)
-        db.commit()
-        db.refresh(record)
+        portfolio_data = portfolio.model_dump()
+
+        db.collection("portfolios").document(
+            str(portfolio_id)
+        ).set(portfolio_data)
 
         return {
             "message": "Portfolio saved successfully",
-            "id": record.id
+            "id": portfolio_id
         }
 
-    except Exception:
-        db.rollback()
+    except Exception as e:
         raise HTTPException(
             status_code=500,
             detail="Failed to save portfolio"
         )
 
-    finally:
-        db.close()
-
 
 # Get Portfolio
 @app.get("/portfolio/{portfolio_id}")
 def get_portfolio(portfolio_id: int):
-    db = SessionLocal()
-
     try:
-        record = db.get(Portfolio, portfolio_id)
+        record = db.collection("portfolios").document(
+            str(portfolio_id)
+        ).get()
 
-        if not record:
+        if not record.exists:
             raise HTTPException(
                 status_code=404,
                 detail="Portfolio not found"
             )
 
-        return json.loads(record.data)
+        return record.to_dict()
 
-    finally:
-        db.close()
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to load portfolio"
+        )
 
 
-# Free About Me Generator
+# About Me Generator
 @app.post("/generate-about")
 def generate_about(data: AboutRequest):
 
@@ -133,43 +129,34 @@ def generate_about(data: AboutRequest):
 
     sentences = []
 
-    # Name and Role
     if name:
         sentences.append(
             f"My name is {name}, and I am a {role}."
         )
     else:
-        sentences.append(
-            f"I am a {role}."
-        )
+        sentences.append(f"I am a {role}.")
 
-    # Education
     if education:
         sentences.append(
             f"My educational background includes {education}."
         )
 
-    # Skills
     if skills:
         sentences.append(
             f"My technical skills include {skills}."
         )
 
-    # Projects
     if projects:
         sentences.append(
             f"My project experience includes {projects}."
         )
 
-    # Closing Sentence
     sentences.append(
         "I look forward to expanding my knowledge, "
         "building practical solutions, and growing "
         "professionally."
     )
 
-    about = " ".join(sentences)
-
     return {
-        "about": about
+        "about": " ".join(sentences)
     }
