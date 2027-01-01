@@ -1,5 +1,5 @@
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./App.css";
 
 const API_URL = "https://portai-backend-xdtn.onrender.com";
@@ -169,7 +169,75 @@ ${content}
 </body></html>`;
 }
 
-function App() {
+function PublicPortfolio({ portfolioId }) {
+  const [portfolio, setPortfolio] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchPortfolio() {
+      try {
+        if (!/^\d+$/.test(portfolioId || "")) {
+          throw new Error("This portfolio link is invalid.");
+        }
+
+        const response = await fetch(`${API_URL}/portfolio/${portfolioId}`);
+        if (!response.ok) {
+          throw new Error(response.status === 404
+            ? "This portfolio could not be found."
+            : "Unable to load this portfolio. Please try again.");
+        }
+
+        const data = await response.json();
+        if (!cancelled) setPortfolio(data);
+      } catch (err) {
+        if (!cancelled) setError(err.message || "Unable to load portfolio.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    fetchPortfolio();
+    return () => { cancelled = true; };
+  }, [portfolioId]);
+
+  if (loading) {
+    return <div style={{ padding: 40, textAlign: "center" }}>Loading portfolio...</div>;
+  }
+
+  if (error || !portfolio) {
+    return (
+      <div style={{ padding: 40, textAlign: "center", fontFamily: "Arial, sans-serif" }}>
+        <h2>{error || "Portfolio not found."}</h2>
+        <a href="/">Open PortAI</a>
+      </div>
+    );
+  }
+
+  const profile = {
+    name: "", role: "", email: "", education: "", about: "", skills: "",
+    profileImage: "", profileImageShape: "circle", ...(portfolio.profile || {})
+  };
+  const html = getPortfolioHTML(
+    profile,
+    Array.isArray(portfolio.projects) ? portfolio.projects : [],
+    Array.isArray(portfolio.certificates) ? portfolio.certificates : [],
+    templates.includes(portfolio.template) ? portfolio.template : "purple"
+  );
+
+  return (
+    <iframe
+      title="Public portfolio"
+      srcDoc={html}
+      sandbox="allow-same-origin"
+      style={{ display: "block", width: "100%", height: "100vh", border: 0 }}
+    />
+  );
+}
+
+function BuilderApp() {
   const [started, setStarted] = useState(false);
   const [profile, setProfile] = useState({
     name: "", role: "", email: "", education: "",
@@ -383,6 +451,21 @@ function App() {
       setMessage(error.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function copyShareLink() {
+    if (!portfolioId) {
+      setMessage("Please save your portfolio first.");
+      return;
+    }
+
+    const shareLink = `${window.location.origin}/?portfolio=${encodeURIComponent(portfolioId)}`;
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      setMessage("Public portfolio link copied successfully!");
+    } catch {
+      setMessage(`Copy this link: ${shareLink}`);
     }
   }
 
@@ -855,6 +938,12 @@ function App() {
     {loading ? "Please wait..." : "Save Portfolio"}
   </button>
 
+  {portfolioId && (
+    <button type="button" className="preview-btn" onClick={copyShareLink}>
+      🔗 Copy Share Link
+    </button>
+  )}
+
   <button
     className="preview-btn"
     onClick={openPortfolioPreview}
@@ -892,6 +981,17 @@ function App() {
       )}
     </div>
   );
+}
+
+function App() {
+  const params = new URLSearchParams(window.location.search);
+  const publicPortfolioId = params.get("portfolio");
+
+  if (publicPortfolioId) {
+    return <PublicPortfolio portfolioId={publicPortfolioId} />;
+  }
+
+  return <BuilderApp />;
 }
 
 export default App;
